@@ -1,51 +1,31 @@
-Artify – Artwork Sharing Platform
+# Artify – Artwork Sharing Platform
 
-Live Site URL: https://your-live-client-url.com
+Artify is a place for artists to share their work, explore other artists' galleries and collect favorites.
 
-Server URL: https://your-live-server-url.com
+## Features
+- Email/password and Google sign-in (Firebase Authentication)
+- Explore page with search (title or artist) and category filters
+- Artwork details with likes, favorites and "More by this artist"
+- Add, update and delete your own artworks (My Gallery), with Public/Private visibility
+- Favorites collection
+- Home page with featured artworks, top artists (ranked by likes) and community stats
+- Light/dark theme saved in the browser, responsive layout with a mobile menu
+- **Showcase mode:** if the API or database is offline, the site uses its built-in gallery
+  (`src/data/artworks.json`). Visitors can still like, favorite and add artworks, and those
+  changes are saved in their browser.
 
-Project Features
+## Tech
+React 19, React Router 7, Vite, Tailwind CSS + daisyUI, Axios, Firebase Auth, SweetAlert2, React Toastify.
+Backend: Node.js / Express / MongoDB (see the repository root).
 
-User authentication system (Login, Register, Google Login)
+## Run locally
+```bash
+npm install
+cp .env.example .env      # set VITE_API_URL to your API
+npm run dev
+```
 
-Private routes for Add Artwork, My Gallery, Favorites, and Artwork Details
-
-CRUD operations for artworks (Add, Update, Delete, View)
-
-Explore page with search and category filter
-
-Like system using MongoDB $inc
-
-Favorites system with add & remove
-
-Theme toggle (Dark/Light) with localStorage persistence
-
-Technologies Used
-
-Frontend: React, React Router, Context API, Axios
-
-Backend: Node.js, Express.js
-
-Database: MongoDB
-
-Authentication: Firebase Authentication
-
-Extras: react-simple-typewriter, react-tooltip, react-toastify, sweetalert2
-
-Main Pages
-
-Home
-
-Explore Artworks
-
-Add Artwork (Private)
-
-My Gallery (Private)
-
-My Favorites (Private)
-
-Artwork Details (Private)
-
-404 Not Found
-
-Installation (Local)
+## Deploy
+- `vercel.json` and `public/_redirects` make page refreshes work on Vercel and Netlify.
+- Add the deployed domain in Firebase Console > Authentication > Settings > Authorized domains,
+  or Google/email sign-in will fail there.

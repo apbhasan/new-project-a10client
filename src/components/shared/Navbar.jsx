@@ -1,16 +1,29 @@
-
+import { useEffect, useState } from "react";
 import { Link, NavLink, useNavigate } from "react-router-dom";
-import { useAuth } from "../../contexts/AuthContext";
 import { toast } from "react-toastify";
-import { Tooltip } from "react-tooltip";
-import "react-tooltip/dist/react-tooltip.css";
+import { useAuth } from "../../contexts/AuthContext";
+import Avatar from "./Avatar";
 
-
-import userIcon from "../../assets/user-icon.webp";
+const LINKS = [
+  { to: "/", label: "Home", end: true },
+  { to: "/explore", label: "Explore" },
+  { to: "/add-artwork", label: "Add Artwork" },
+  { to: "/my-gallery", label: "My Gallery" },
+  { to: "/favorites", label: "Favorites" },
+];
 
 const Navbar = () => {
   const { user, logOut, theme, toggleTheme } = useAuth();
   const navigate = useNavigate();
+  const [menuOpen, setMenuOpen] = useState(false);
+  const [scrolled, setScrolled] = useState(false);
+
+  useEffect(() => {
+    const onScroll = () => setScrolled(window.scrollY > 8);
+    onScroll();
+    window.addEventListener("scroll", onScroll, { passive: true });
+    return () => window.removeEventListener("scroll", onScroll);
+  }, []);
 
   const handleLogout = () => {
     logOut()
@@ -21,103 +34,71 @@ const Navbar = () => {
       .catch((err) => toast.error(err.message));
   };
 
-  
-  const userPhoto =
-    user?.photoURL &&
-    user.photoURL !== "null" &&
-    user.photoURL !== "" &&
-    !user.photoURL.startsWith("null")
-      ? user.photoURL
-      : userIcon;
-
-  const navLinks = (
-    <>
-      <NavLink
-        to="/"
-        end
-        className={({ isActive }) =>
-          `nav-link${isActive ? " nav-link-active" : ""}`
-        }
-      >
-        Home
-      </NavLink>
-
-      <NavLink
-        to="/explore"
-        className={({ isActive }) =>
-          `nav-link${isActive ? " nav-link-active" : ""}`
-        }
-      >
-        Explore Artworks
-      </NavLink>
-
-      <NavLink
-        to="/add-artwork"
-        className={({ isActive }) =>
-          `nav-link${isActive ? " nav-link-active" : ""}`
-        }
-      >
-        Add Artwork
-      </NavLink>
-
-      <NavLink
-        to="/my-gallery"
-        className={({ isActive }) =>
-          `nav-link${isActive ? " nav-link-active" : ""}`
-        }
-      >
-        My Gallery
-      </NavLink>
-
-      <NavLink
-        to="/favorites"
-        className={({ isActive }) =>
-          `nav-link${isActive ? " nav-link-active" : ""}`
-        }
-      >
-        My Favorites
-      </NavLink>
-    </>
-  );
-
   return (
-    <header className="navbar">
+    <header className={`navbar${scrolled ? " navbar-scrolled" : ""}`}>
       <div className="navbar-inner container">
-        <Link to="/" className="logo">
-          <span className="logo-mark">A</span>rtify
+        <Link to="/" className="logo" aria-label="Artify home">
+          <span className="logo-mark">A</span>
+          <span className="logo-word">rtify</span>
         </Link>
 
-        <nav className="nav-links">{navLinks}</nav>
+        <nav
+          className={`nav-links${menuOpen ? " nav-links-open" : ""}`}
+          onClick={() => setMenuOpen(false)}
+        >
+          {LINKS.map((l) => (
+            <NavLink
+              key={l.to}
+              to={l.to}
+              end={l.end}
+              className={({ isActive }) => `nav-link${isActive ? " nav-link-active" : ""}`}
+            >
+              {l.label}
+            </NavLink>
+          ))}
+        </nav>
 
         <div className="nav-right">
           <button
-            className="btn-outline theme-toggle"
-            onClick={toggleTheme}
-            data-tooltip-id="theme-tip"
-            data-tooltip-content={
-              theme === "light" ? "Switch to dark mode" : "Switch to light mode"
-            }
+            className="icon-btn menu-toggle"
+            onClick={() => setMenuOpen((o) => !o)}
+            aria-label="Toggle menu"
+            aria-expanded={menuOpen}
           >
-            {theme === "light" ? "🌞" : "🌙"}
+            {menuOpen ? "✕" : "☰"}
           </button>
-          <Tooltip id="theme-tip" place="bottom" />
+          <button
+            className="icon-btn"
+            onClick={toggleTheme}
+            aria-label={theme === "light" ? "Switch to dark mode" : "Switch to light mode"}
+            title={theme === "light" ? "Dark mode" : "Light mode"}
+          >
+            {theme === "light" ? "☾" : "☀"}
+          </button>
 
           {!user && (
             <>
-              <Link to="/login" className="btn-outline">
+              <Link to="/login" className="btn-ghost hide-xs">
                 Login
               </Link>
               <Link to="/register" className="btn-primary">
-                Register
+                Join free
               </Link>
             </>
           )}
 
           {user && (
-            <div className="user-menu">
-              <img src={userPhoto} alt="user" className="user-avatar" />
+            <div className="user-menu" tabIndex={0}>
+              <Avatar src={user.photoURL} name={user.displayName || user.email} size={38} className="user-avatar" />
               <div className="user-dropdown">
-                <p>{user.displayName || "Artist"}</p>
+                <p className="dropdown-name">{user.displayName || "Artist"}</p>
+                <p className="muted small">{user.email}</p>
+                <Link to={`/artists/${encodeURIComponent(user.email)}`} className="dropdown-link">
+                  My artist page
+                </Link>
+                <Link to="/my-gallery" className="dropdown-link">
+                  My gallery
+                </Link>
                 <button onClick={handleLogout} className="btn-outline full">
                   Logout
                 </button>

@@ -1,161 +1,239 @@
-
 import { useEffect, useState } from "react";
-import { useParams } from "react-router-dom";
-import axios from "axios";
+import { createPortal } from "react-dom";
+import { Link, useNavigate, useParams, useLocation } from "react-router-dom";
 import { toast } from "react-toastify";
 import { useAuth } from "../../contexts/AuthContext";
+import { addFavorite, getArtwork, getArtworks, hasLiked, likeArtwork, setLiked } from "../../api";
+import ArtImage from "../shared/ArtImage";
+import Avatar from "../shared/Avatar";
+import ArtworkCard from "../shared/ArtworkCard";
+import Loader from "../shared/Loader";
 
-const API_BASE = import.meta.env.VITE_API_URL || "http://localhost:3000";
+const Lightbox = ({ art, onClose }) => {
+  useEffect(() => {
+    const onKey = (e) => e.key === "Escape" && onClose();
+    document.addEventListener("keydown", onKey);
+    document.body.style.overflow = "hidden";
+    return () => {
+      document.removeEventListener("keydown", onKey);
+      document.body.style.overflow = "";
+    };
+  }, [onClose]);
+
+  return createPortal(
+    <div className="lightbox" role="dialog" aria-modal="true" aria-label={art.title} onClick={onClose}>
+      <button className="lightbox-close" onClick={onClose} aria-label="Close">
+        ✕
+      </button>
+      <ArtImage src={art.imageURL} alt={art.title} onClick={(e) => e.stopPropagation()} />
+      <p className="lightbox-caption">
+        {art.title} <span>· {art.artistName}</span>
+      </p>
+    </div>,
+    document.body
+  );
+};
 
 const ArtworkDetails = () => {
   const { id } = useParams();
   const { user } = useAuth();
+  const navigate = useNavigate();
+  const location = useLocation();
 
   const [art, setArt] = useState(null);
   const [loading, setLoading] = useState(true);
+  const [moreByArtist, setMoreByArtist] = useState([]);
   const [artistCount, setArtistCount] = useState(0);
-
-  const fetchArtwork = () => {
-    setLoading(true);
-    axios
-      .get(`${API_BASE}/artworks/${id}`)
-      .then((res) => {
-        setArt(res.data);
-        setLoading(false);
-      })
-      .catch((err) => {
-        console.error(err);
-        toast.error("Failed to load artwork");
-        setLoading(false);
-      });
-  };
+  const [liked, setLikedState] = useState(hasLiked(id));
+  const [busy, setBusy] = useState(false);
+  const [zoom, setZoom] = useState(false);
+  const [pop, setPop] = useState(false);
 
   useEffect(() => {
-    fetchArtwork();
-    
+    getArtwork(id)
+      .then(setArt)
+      .catch(() => setArt(null))
+      .finally(() => setLoading(false));
   }, [id]);
 
-  
   useEffect(() => {
     if (!art?.userEmail) return;
-    axios
-      .get(`${API_BASE}/artworks`, {
-        params: { email: art.userEmail },
+    getArtworks({ email: art.userEmail })
+      .then((list) => {
+        const visible = list.filter((a) => a.visibility === "Public");
+        setArtistCount(visible.length);
+        setMoreByArtist(visible.filter((a) => a._id !== art._id).slice(0, 3));
       })
-      .then((res) => setArtistCount(res.data.length))
       .catch((err) => console.error(err));
-  }, [art?.userEmail]);
+  }, [art?._id, art?.userEmail]);
 
-  const handleLike = () => {
-    axios
-      .patch(`${API_BASE}/artworks/${id}/like`)
-      .then(() => {
-        toast.success("You liked this artwork");
-        fetchArtwork(); 
-      })
-      .catch((err) => toast.error(err.message));
+  const requireLogin = (message) => {
+    toast.info(message);
+    navigate("/login", { state: { from: location } });
   };
 
-  const handleFavorite = () => {
-    if (!user?.email) {
-      toast.error("You must be logged in to add favorites");
-      return;
+  const handleLike = async () => {
+    if (!user) return requireLogin("Log in to like artworks");
+    setBusy(true);
+    try {
+      const action = liked ? "dec" : "inc";
+      const { likes } = await likeArtwork(id, action);
+      setArt((prev) => ({ ...prev, likes }));
+      setLiked(id, !liked);
+      setLikedState(!liked);
+      if (!liked) {
+        setPop(true);
+        setTimeout(() => setPop(false), 600);
+      }
+    } catch (err) {
+      toast.error(err.message);
+    } finally {
+      setBusy(false);
     }
-
-    const favorite = {
-      artworkId: art._id,
-      userEmail: user.email,
-      artworkSnapshot: art,
-    };
-
-    axios
-      .post(`${API_BASE}/favorites`, favorite)
-      .then(() => toast.success("Added to favorites"))
-      .catch((err) => toast.error(err.message));
   };
 
-  if (loading) {
-    return (
-      <div className="center-page">
-        <div className="spinner"></div>
-      </div>
-    );
-  }
+  const handleFavorite = async () => {
+    if (!user?.email) return requireLogin("Log in to save favorites");
+    try {
+      const res = await addFavorite({ artworkId: art._id, userEmail: user.email, artworkSnapshot: art });
+      if (res?.alreadyExists) toast.info("Already in your favorites");
+      else toast.success("Saved to favorites");
+    } catch (err) {
+      toast.error(err.message);
+    }
+  };
+
+  const handleShare = async () => {
+    const url = window.location.href;
+    try {
+      if (navigator.share) {
+        await navigator.share({ title: art.title, text: `${art.title} by ${art.artistName} on Artify`, url });
+      } else {
+        await navigator.clipboard.writeText(url);
+        toast.success("Link copied to clipboard");
+      }
+    } catch {
+      /* share sheet closed */
+    }
+  };
+
+  if (loading) return <Loader />;
 
   if (!art) {
     return (
-      <div className="center-page">
-        <p>Artwork not found.</p>
+      <div className="center-page column">
+        <span className="empty-icon">🖼</span>
+        <h2>Artwork not found</h2>
+        <p className="muted">It may have been removed by the artist.</p>
+        <Link to="/explore" className="btn-primary">
+          Back to the gallery
+        </Link>
       </div>
     );
   }
 
+  const artistLink = art.userEmail ? `/artists/${encodeURIComponent(art.userEmail)}` : null;
+
   return (
-    <section className="section">
-      <div className="container narrow">
+    <section className="section details-section">
+      <div className="container">
+        <nav className="breadcrumb" aria-label="Breadcrumb">
+          <Link to="/explore">Gallery</Link>
+          <span>/</span>
+          <Link to={`/explore?category=${encodeURIComponent(art.category)}`}>{art.category}</Link>
+          <span>/</span>
+          <span className="current">{art.title}</span>
+        </nav>
+
         <div className="art-details">
-          <div className="art-details-image">
-            <img src={art.imageURL} alt={art.title} />
-          </div>
+          <button className="art-details-image" onClick={() => setZoom(true)} aria-label="View full screen">
+            <ArtImage src={art.imageURL} alt={art.title} />
+            <span className="zoom-hint">⤢ View full screen</span>
+          </button>
 
           <div className="art-details-info">
-            <h2>{art.title}</h2>
-            <p className="muted">
-              {art.category} • {art.medium}
-            </p>
+            <span className="card-badge static">{art.category}</span>
+            <h1>{art.title}</h1>
+            <p className="muted">{art.medium}</p>
+
+            {art.price ? <p className="details-price">${art.price}</p> : null}
 
             <p className="art-description">{art.description}</p>
 
             <div className="art-meta">
               {art.dimensions && (
                 <p>
-                  <strong>Dimensions:</strong> {art.dimensions}
+                  <strong>Dimensions</strong> {art.dimensions}
                 </p>
               )}
-              {art.price && (
+              <p>
+                <strong>Likes</strong> {art.likes || 0}
+              </p>
+              <p>
+                <strong>Visibility</strong> {art.visibility}
+              </p>
+              {art.createdAt && (
                 <p>
-                  <strong>Price:</strong> ${art.price}
+                  <strong>Added</strong>{" "}
+                  {new Date(art.createdAt).toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" })}
                 </p>
               )}
-              <p>
-                <strong>Visibility:</strong> {art.visibility}
-              </p>
-              <p>
-                <strong>Likes:</strong> {art.likes || 0}
-              </p>
             </div>
 
             <div className="art-actions">
-              <button className="btn-primary" onClick={handleLike}>
-                👍 Like
+              <button
+                className={`like-btn${liked ? " liked" : ""}${pop ? " pop" : ""}`}
+                onClick={handleLike}
+                disabled={busy}
+                aria-pressed={liked}
+              >
+                <span className="heart">{liked ? "♥" : "♡"}</span> {liked ? "Liked" : "Like"} · {art.likes || 0}
               </button>
               <button className="btn-outline" onClick={handleFavorite}>
-                ❤️ Add to Favorites
+                ☆ Save to favorites
+              </button>
+              <button className="icon-btn" onClick={handleShare} aria-label="Share" title="Share">
+                ↗
               </button>
             </div>
 
-            <div className="artist-card">
-              <div className="artist-info">
-                <img
-                  src={art.artistPhoto || "https://i.ibb.co/7nL9gKz/user.png"}
-                  alt={art.artistName}
-                  className="artist-avatar"
-                />
-                <div>
-                  <p className="artist-name">
-                    {art.artistName || "Unknown Artist"}
-                  </p>
-                  <p className="muted">Total artworks: {artistCount}</p>
-                </div>
+            <div className="card artist-strip">
+              <Avatar src={art.artistPhoto} name={art.artistName} size={52} />
+              <div className="artist-strip-text">
+                <p className="artist-name">{art.artistName || "Unknown Artist"}</p>
+                <p className="muted small">
+                  {artistCount} public {artistCount === 1 ? "artwork" : "artworks"} on Artify
+                </p>
               </div>
-              <p className="muted">
-                This artist shares their creative journey on Artify. Explore
-                more from them in the Explore page or My Gallery (if it’s you 😉).
-              </p>
+              {artistLink && (
+                <Link to={artistLink} className="btn-ghost">
+                  View profile →
+                </Link>
+              )}
             </div>
           </div>
         </div>
+
+        {moreByArtist.length > 0 && (
+          <div className="more-by">
+            <div className="section-header split">
+              <h2>More by {art.artistName}</h2>
+              {artistLink && (
+                <Link to={artistLink} className="btn-ghost">
+                  See all →
+                </Link>
+              )}
+            </div>
+            <div className="grid grid-3">
+              {moreByArtist.map((a, i) => (
+                <ArtworkCard art={a} key={a._id} index={i} />
+              ))}
+            </div>
+          </div>
+        )}
       </div>
+
+      {zoom && <Lightbox art={art} onClose={() => setZoom(false)} />}
     </section>
   );
 };

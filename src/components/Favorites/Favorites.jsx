@@ -1,122 +1,78 @@
-
-import { useEffect, useState } from "react";
-import axios from "axios";
-import { useAuth } from "../../contexts/AuthContext";
-import { toast } from "react-toastify";
+import { useCallback, useEffect, useState } from "react";
 import { Link } from "react-router-dom";
-
-const API_BASE = import.meta.env.VITE_API_URL || "http://localhost:3000";
+import { toast } from "react-toastify";
+import { useAuth } from "../../contexts/AuthContext";
+import { getFavorites, removeFavorite } from "../../api";
+import ArtworkCard from "../shared/ArtworkCard";
+import Loader from "../shared/Loader";
 
 const Favorites = () => {
   const { user } = useAuth();
   const [favorites, setFavorites] = useState([]);
   const [loading, setLoading] = useState(true);
 
-  const fetchFavorites = () => {
-    if (!user?.email) return;
+  const email = user?.email;
 
-    setLoading(true);
-
-    axios
-      .get(`${API_BASE}/favorites`, {
-        params: { email: user.email },
-      })
-      .then((res) => {
-        setFavorites(res.data || []);
-        setLoading(false);
-      })
+  const fetchFavorites = useCallback(() => {
+    if (!email) return;
+    getFavorites(email)
+      .then((data) => setFavorites(data || []))
       .catch((err) => {
         console.error(err);
         toast.error("Failed to load favorites");
-        setLoading(false);
-      });
-  };
+      })
+      .finally(() => setLoading(false));
+  }, [email]);
 
   useEffect(() => {
-    if (user?.email) {
-      fetchFavorites();
-    }
-    
-  }, [user?.email]);
+    fetchFavorites();
+  }, [fetchFavorites]);
 
   const handleRemove = (id) => {
-    axios
-      .delete(`${API_BASE}/favorites/${id}`)
+    removeFavorite(id)
       .then(() => {
         toast.success("Removed from favorites");
-        fetchFavorites();
+        setFavorites((prev) => prev.filter((f) => f._id !== id));
       })
       .catch((err) => toast.error(err.message));
   };
 
-  if (loading) {
-    return (
-      <div className="center-page">
-        <div className="spinner"></div>
-      </div>
-    );
-  }
-
-  if (!favorites.length) {
-    return (
-      <section className="section">
-        <div className="container narrow">
-          <div className="section-header">
-            <h2>My Favorites</h2>
-            <p className="muted">You haven&apos;t added any favorites yet.</p>
-          </div>
-        </div>
-      </section>
-    );
-  }
+  if (loading) return <Loader />;
 
   return (
     <section className="section">
       <div className="container">
         <div className="section-header">
           <h2>My Favorites</h2>
-          <p className="muted">
-            These are the artworks you&apos;ve favorited across Artify.
-          </p>
+          <p className="muted">The artworks you&apos;ve saved across Artify.</p>
         </div>
 
-        <div className="grid grid-3">
-          {favorites.map((fav) => {
-            const art = fav.artworkSnapshot || {};
-
-            return (
-              <div className="card artwork-card" key={fav._id}>
-                <img
-                  src={art.imageURL}
-                  alt={art.title}
-                  className="card-img"
-                />
-                <div className="card-body">
-                  <h3>{art.title}</h3>
-                  <p className="muted">
-                    {art.artistName} • {art.category}
-                  </p>
-                  <p className="muted">❤️ {art.likes || 0} likes</p>
-
+        {favorites.length === 0 ? (
+          <div className="empty-state">
+            <p>You haven&apos;t added any favorites yet.</p>
+            <Link to="/explore" className="btn-primary">
+              Find artworks you love
+            </Link>
+          </div>
+        ) : (
+          <div className="grid grid-3">
+            {favorites.map((fav) => {
+              const art = { ...(fav.artworkSnapshot || {}), _id: fav.artworkId };
+              return (
+                <ArtworkCard art={art} key={fav._id}>
                   <div className="card-actions">
-                    <Link
-                      to={`/artworks/${fav.artworkId}`}
-                      className="btn-outline"
-                    >
+                    <Link to={`/artworks/${fav.artworkId}`} className="btn-outline">
                       View Details
                     </Link>
-                    <button
-                      onClick={() => handleRemove(fav._id)}
-                      className="btn-primary"
-                    >
+                    <button onClick={() => handleRemove(fav._id)} className="btn-danger">
                       Remove
                     </button>
                   </div>
-                </div>
-              </div>
-            );
-          })}
-        </div>
+                </ArtworkCard>
+              );
+            })}
+          </div>
+        )}
       </div>
     </section>
   );

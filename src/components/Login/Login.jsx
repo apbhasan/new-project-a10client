@@ -1,35 +1,43 @@
-
+import { useState } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
-import { useAuth } from "../../contexts/AuthContext";
 import { toast } from "react-toastify";
+import { useAuth } from "../../contexts/AuthContext";
+import { friendlyAuthError } from "../../firebase/authErrors";
 
 const Login = () => {
   const { signIn, googleLogin } = useAuth();
+  const [busy, setBusy] = useState(false);
+  const [showPassword, setShowPassword] = useState(false);
   const navigate = useNavigate();
   const location = useLocation();
   const from = location.state?.from?.pathname || "/";
 
-  const handleSubmit = (e) => {
+  const handleSubmit = async (e) => {
     e.preventDefault();
     const form = e.target;
-    const email = form.email.value;
-    const password = form.password.value;
-
-    signIn(email, password)
-      .then(() => {
-        toast.success("Login successful");
-        navigate(from, { replace: true });
-      })
-      .catch((err) => toast.error(err.message));
+    setBusy(true);
+    try {
+      await signIn(form.email.value.trim(), form.password.value);
+      toast.success("Login successful");
+      navigate(from, { replace: true });
+    } catch (err) {
+      toast.error(friendlyAuthError(err));
+    } finally {
+      setBusy(false);
+    }
   };
 
-  const handleGoogle = () => {
-    googleLogin()
-      .then(() => {
-        toast.success("Logged in with Google");
-        navigate(from, { replace: true });
-      })
-      .catch((err) => toast.error(err.message));
+  const handleGoogle = async () => {
+    setBusy(true);
+    try {
+      await googleLogin();
+      toast.success("Logged in with Google");
+      navigate(from, { replace: true });
+    } catch (err) {
+      toast.error(friendlyAuthError(err));
+    } finally {
+      setBusy(false);
+    }
   };
 
   return (
@@ -40,27 +48,47 @@ const Login = () => {
           <p>Welcome back to Artify.</p>
         </div>
 
-        <form className="form" onSubmit={handleSubmit}>
-          <div className="form-row">
-            <label>Email</label>
-            <input name="email" type="email" required />
+        <div className="card auth-card">
+          <form className="form" onSubmit={handleSubmit}>
+            <div className="form-row">
+              <label htmlFor="email">Email</label>
+              <input id="email" name="email" type="email" autoComplete="email" required />
+            </div>
+            <div className="form-row">
+              <label htmlFor="password">Password</label>
+              <div className="password-field">
+                <input
+                  id="password"
+                  name="password"
+                  type={showPassword ? "text" : "password"}
+                  autoComplete="current-password"
+                  required
+                />
+                <button type="button" className="btn-text" onClick={() => setShowPassword((s) => !s)}>
+                  {showPassword ? "Hide" : "Show"}
+                </button>
+              </div>
+            </div>
+            <button className="btn-primary full" type="submit" disabled={busy}>
+              {busy ? "Logging in..." : "Login"}
+            </button>
+          </form>
+
+          <div className="divider">
+            <span>or</span>
           </div>
-          <div className="form-row">
-            <label>Password</label>
-            <input name="password" type="password" required />
-          </div>
-          <button className="btn-primary full" type="submit">
-            Login
+
+          <button className="btn-outline full" onClick={handleGoogle} disabled={busy}>
+            Continue with Google
           </button>
-        </form>
 
-        <button className="btn-outline full" onClick={handleGoogle}>
-          Continue with Google
-        </button>
-
-        <p className="form-footer">
-          New here? <Link to="/register">Create an account</Link>
-        </p>
+          <p className="form-footer">
+            New here?{" "}
+            <Link to="/register" state={location.state}>
+              Create an account
+            </Link>
+          </p>
+        </div>
       </div>
     </section>
   );

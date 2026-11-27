@@ -10,7 +10,8 @@
 }
 
 .nav-link-active {
-  color: var(--primary);
+  color: var(--accent-dark);
+  font-weight: 600;
 }
 
 

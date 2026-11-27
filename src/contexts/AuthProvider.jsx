@@ -18,6 +18,8 @@ const googleProvider = new GoogleAuthProvider();
 const AuthProvider = ({ children }) => {
   const [user, setUser] = useState(null);
   const [loading, setLoading] = useState(true);
+  // bumped after a profile update so consumers re-read displayName/photoURL
+  const [, setProfileVersion] = useState(0);
 
   
   const [theme, setTheme] = useState(
@@ -41,9 +43,13 @@ const AuthProvider = ({ children }) => {
       (result) => {
         if (name || photoURL) {
           return updateProfile(result.user, {
-            displayName: name,
-            photoURL: photoURL,
-          }).then(() => result);
+            displayName: name || null,
+            photoURL: photoURL || null,
+          }).then(() => {
+            setUser(auth.currentUser);
+            setProfileVersion((v) => v + 1);
+            return result;
+          });
         }
         return result;
       }
@@ -78,12 +84,19 @@ const AuthProvider = ({ children }) => {
     return () => unsubscribe();
   }, []);
 
+  // If sign-in fails, onAuthStateChanged never fires, so release the loading flag.
+  const releaseOnError = (fn) => (...args) =>
+    fn(...args).catch((err) => {
+      setLoading(false);
+      throw err;
+    });
+
   const authInfo = {
     user,
     loading,
-    createUser,
-    signIn,
-    googleLogin,
+    createUser: releaseOnError(createUser),
+    signIn: releaseOnError(signIn),
+    googleLogin: releaseOnError(googleLogin),
     logOut,
     theme,
     toggleTheme,

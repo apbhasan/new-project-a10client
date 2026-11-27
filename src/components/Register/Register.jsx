@@ -1,12 +1,13 @@
-// src/components/Register/Register.jsx
 import { useState } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import { toast } from "react-toastify";
 import { useAuth } from "../../contexts/AuthContext";
+import { friendlyAuthError } from "../../firebase/authErrors";
 
 const Register = () => {
-  const { createUser, updateUserProfile, signInWithGoogle } = useAuth() || {};
-  const [loading, setLoading] = useState(false);
+  const { createUser, googleLogin } = useAuth();
+  const [busy, setBusy] = useState(false);
+  const [showPassword, setShowPassword] = useState(false);
 
   const navigate = useNavigate();
   const location = useLocation();
@@ -16,135 +17,98 @@ const Register = () => {
     e.preventDefault();
     const form = e.target;
 
-    const name = form.name.value;
-    const photoURL = form.photoURL.value;
-    const email = form.email.value;
+    const name = form.name.value.trim();
+    const photoURL = form.photoURL.value.trim();
+    const email = form.email.value.trim();
     const password = form.password.value;
 
-    // basic password validation
-    if (password.length < 6) {
-      toast.error("Password must be at least 6 characters.");
-      return;
-    }
-    if (!/[A-Z]/.test(password)) {
-      toast.error("Password must contain at least one uppercase letter.");
-      return;
-    }
-    if (!/[a-z]/.test(password)) {
-      toast.error("Password must contain at least one lowercase letter.");
-      return;
-    }
+    if (password.length < 6) return toast.error("Password must be at least 6 characters.");
+    if (!/[A-Z]/.test(password)) return toast.error("Password needs at least one uppercase letter.");
+    if (!/[a-z]/.test(password)) return toast.error("Password needs at least one lowercase letter.");
 
+    setBusy(true);
     try {
-      setLoading(true);
-      if (!createUser) {
-        throw new Error("Auth context is not configured correctly.");
-      }
-
-      const result = await createUser(email, password);
-
-      // optional profile update (if function exists)
-      if (updateUserProfile) {
-        await updateUserProfile({
-          displayName: name,
-          photoURL: photoURL || null,
-        });
-      } else if (result.user && (name || photoURL)) {
-        // fallback for older auth providers: try user.updateProfile
-        await result.user.updateProfile({
-          displayName: name,
-          photoURL: photoURL || null,
-        });
-      }
-
-      toast.success("Registration successful");
+      await createUser(email, password, name, photoURL);
+      toast.success(`Welcome to Artify, ${name || "artist"}!`);
       navigate(from, { replace: true });
     } catch (err) {
-      console.error(err);
-      toast.error(err.message || "Failed to register");
+      toast.error(friendlyAuthError(err));
     } finally {
-      setLoading(false);
+      setBusy(false);
     }
   };
 
   const handleGoogle = async () => {
+    setBusy(true);
     try {
-      setLoading(true);
-      if (!signInWithGoogle) {
-        toast.error("Google signup is not configured.");
-        return;
-      }
-      await signInWithGoogle();
+      await googleLogin();
       toast.success("Logged in with Google");
       navigate(from, { replace: true });
     } catch (err) {
-      console.error(err);
-      toast.error(err.message || "Google signup failed");
+      toast.error(friendlyAuthError(err));
     } finally {
-      setLoading(false);
+      setBusy(false);
     }
   };
 
   return (
-    <section className="section auth-section">
+    <section className="section">
       <div className="container narrow">
-        <div className="section-header center">
+        <div className="section-header">
           <h2>Create an account</h2>
-          <p className="muted">
-            Join Artify to add your artworks, build your gallery and favorites.
-          </p>
+          <p className="muted">Join Artify to add your artworks, build your gallery and favorites.</p>
         </div>
 
-        <form className="form auth-form" onSubmit={handleSubmit}>
-          <div className="form-row">
-            <label>Name</label>
-            <input name="name" type="text" required />
-          </div>
+        <div className="card auth-card">
+          <form className="form" onSubmit={handleSubmit}>
+            <div className="form-row">
+              <label htmlFor="name">Name</label>
+              <input id="name" name="name" type="text" autoComplete="name" required />
+            </div>
 
-          <div className="form-row">
-            <label>Photo URL</label>
-            <input
-              name="photoURL"
-              type="url"
-              placeholder="Optional profile photo link"
-            />
-          </div>
+            <div className="form-row">
+              <label htmlFor="photoURL">Photo URL (optional)</label>
+              <input id="photoURL" name="photoURL" type="url" placeholder="https://..." />
+            </div>
 
-          <div className="form-row">
-            <label>Email</label>
-            <input name="email" type="email" required />
-          </div>
+            <div className="form-row">
+              <label htmlFor="email">Email</label>
+              <input id="email" name="email" type="email" autoComplete="email" required />
+            </div>
 
-          <div className="form-row">
-            <label>Password</label>
-            <input name="password" type="password" required />
-          </div>
+            <div className="form-row">
+              <label htmlFor="password">Password</label>
+              <div className="password-field">
+                <input
+                  id="password"
+                  name="password"
+                  type={showPassword ? "text" : "password"}
+                  autoComplete="new-password"
+                  required
+                />
+                <button type="button" className="btn-text" onClick={() => setShowPassword((s) => !s)}>
+                  {showPassword ? "Hide" : "Show"}
+                </button>
+              </div>
+              <p className="muted small">At least 6 characters, with an uppercase and a lowercase letter.</p>
+            </div>
 
-          <button className="btn-primary full" type="submit" disabled={loading}>
-            {loading ? "Creating account..." : "Register"}
-          </button>
-        </form>
-
-        <div className="auth-extra">
-          <p className="muted">
-            Already have an account?{" "}
-            <Link to="/login" className="link">
-              Login
-            </Link>
-          </p>
+            <button className="btn-primary full" type="submit" disabled={busy}>
+              {busy ? "Creating account..." : "Register"}
+            </button>
+          </form>
 
           <div className="divider">
-            <span>Or</span>
+            <span>or</span>
           </div>
 
-          <button
-            type="button"
-            className="btn-outline full"
-            onClick={handleGoogle}
-            disabled={loading}
-          >
+          <button type="button" className="btn-outline full" onClick={handleGoogle} disabled={busy}>
             Continue with Google
           </button>
+
+          <p className="form-footer">
+            Already have an account? <Link to="/login" state={location.state}>Login</Link>
+          </p>
         </div>
       </div>
     </section>

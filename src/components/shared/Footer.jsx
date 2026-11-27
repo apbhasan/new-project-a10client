@@ -1,7 +1,13 @@
-
 import { Link } from "react-router-dom";
+import { toast } from "react-toastify";
 
 const Footer = () => {
+  const handleSubscribe = (e) => {
+    e.preventDefault();
+    toast.success("Thanks for subscribing! We'll keep you posted.");
+    e.target.reset();
+  };
+
   return (
     <footer className="footer">
       <div className="container footer-inner">
@@ -11,14 +17,13 @@ const Footer = () => {
             A creative hub for artists and art lovers around the world.
           </p>
           <div className="socials">
-            <a href="#" aria-label="X">
-              {/* new X logo via unicode or simple X */}
-              ✕
+            <a href="https://x.com" target="_blank" rel="noreferrer" aria-label="X">
+              𝕏
             </a>
-            <a href="#" aria-label="Instagram">
-              ⧖
+            <a href="https://instagram.com" target="_blank" rel="noreferrer" aria-label="Instagram">
+              ◎
             </a>
-            <a href="#" aria-label="Behance">
+            <a href="https://behance.net" target="_blank" rel="noreferrer" aria-label="Behance">
               Bē
             </a>
           </div>
@@ -28,18 +33,19 @@ const Footer = () => {
           <div>
             <h4>Explore</h4>
             <Link to="/explore">Artworks</Link>
+            <Link to="/add-artwork">Add Artwork</Link>
             <Link to="/my-gallery">My Gallery</Link>
             <Link to="/favorites">Favorites</Link>
           </div>
           <div>
-            <h4>Support</h4>
-            <a href="#">Help Center</a>
-            <a href="#">Contact</a>
+            <h4>Account</h4>
+            <Link to="/login">Login</Link>
+            <Link to="/register">Register</Link>
           </div>
           <div>
             <h4>Stay up to date</h4>
-            <form className="footer-form">
-              <input type="email" placeholder="Your email address" />
+            <form className="footer-form" onSubmit={handleSubscribe}>
+              <input type="email" placeholder="Your email address" aria-label="Email address" required />
               <button type="submit" className="btn-primary">
                 Join
               </button>
@@ -47,9 +53,7 @@ const Footer = () => {
           </div>
         </div>
       </div>
-      <p className="footer-copy">
-        © {new Date().getFullYear()} Artify. All rights reserved.
-      </p>
+      <p className="footer-copy">© {new Date().getFullYear()} Artify. All rights reserved.</p>
     </footer>
   );
 };
